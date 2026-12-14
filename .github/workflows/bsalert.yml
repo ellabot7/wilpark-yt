@@ -1,0 +1,89 @@
+# 🔔 고른 종목 1분봉 B/S(고른 표시) 새로 찍힘 → 텔레그램 (공개 창고라 GitHub 작업 시간 무료 · 회장님 2026-12-14)
+# 무엇을: kiwoom-auto-trader surge_screener/bsalert.py 가 평일 장 시간 1분봉이 끝날 때마다(+3초, ⚡ 고른 표시는 10초마다) 키움 1분봉(모의투자 열쇠, 조회만)을 받아
+#   📱 라이트 차트와 같은 B/S 계산을 하고, 고른 표시가 새로 찍힌 봉만 한 통씩 보냄 (봉 끝나고 몇 초 안 · ⚡ 는 봉 중간에도, 사라지면 ↩ 한 통)
+# 중복 막기: 같은 종목·같은 봉·같은 B/S 한 번 · 같은 종목 같은 B(S) 5분 안이면 한 통 · 10분 넘게 지난 표시는 안 보냄
+#   보낸 기록 = app-data digest/bsalert_tg_state.json
+# 켜기·끄기·종목·표시 고르기: 📱 라이트 ☰ 🔔 · 📏 1분봉 기준선 화면 → app-data digest/bsalert_tg.json (없거나 종목이 없으면 바로 끝남)
+# 언제 도나: 작업 하나가 5시간 반 동안 1분마다 확인, 끝날 때 아직 장 시간이면 다음 작업을 바로 부름
+#   (GitHub 예약은 늦거나 빠질 때가 있어 아래 예약은 끊겼을 때 다시 잇는 용도 · 이미 돌고 있으면 줄 서서 기다림)
+# 공개 기록에는 종목 이름·코드를 찍지 않음 (보냄 B 09:31 처럼 시각만)
+# 필요한 비밀값: KIWOOM_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, APP_KEY_MOCK, APP_SECRET_MOCK (threads.yml 과 같음)
+name: bsalert
+on:
+  schedule:
+    - cron: "50 22,23 * * 0-4"   # 한국 평일 07:50 · 08:50 (넥스트레이드 08:00 · 정규장 09:00 전)
+    - cron: "20 0-10 * * 1-5"    # 한국 평일 09:20 ~ 19:20 한 시간마다 (끊겼을 때 다시 잇기)
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "시험: 텔레그램을 보내지 않고 실행 기록에만 찍기 (보낸 기록도 안 씀)"
+        type: boolean
+        default: false
+      minutes:
+        description: "몇 분 동안 지켜볼지 (최대 330)"
+        default: "330"
+permissions:
+  contents: read
+  actions: write              # 끝날 때 다음 작업 부르기
+concurrency: bsalert          # 한 번에 하나만 (다음 작업은 줄 서서 기다림)
+jobs:
+  bsalert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      REPO: ellabot7/kiwoom-auto-trader
+    steps:
+      - name: 알림 켜져 있나 · 장 시간인가
+        id: cfg
+        env:
+          TOKEN: ${{ secrets.KIWOOM_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "비밀값 KIWOOM_TOKEN 이 없음"; exit 1; fi
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import base64, json, os, sys, urllib.request, urllib.error
+          from datetime import datetime, timedelta, timezone
+          r = urllib.request.Request(f"https://api.github.com/repos/{os.environ['REPO']}/contents/digest/bsalert_tg.json?ref=app-data",
+                                     headers={"Authorization": f"Bearer {os.environ['TOKEN']}", "Accept": "application/vnd.github+json"})
+          try:
+              c = json.loads(base64.b64decode(json.load(urllib.request.urlopen(r))["content"]))
+          except urllib.error.HTTPError:
+              c = {}                                                  # 설정 파일이 없으면 고른 종목도 없음 → 끝
+          on = bool(c.get("on", True)) and bool(c.get("codes"))
+          t = datetime.now(timezone(timedelta(hours=9)))
+          m = t.hour * 60 + t.minute
+          a, b = (8 * 60 - 15, 20 * 60) if c.get("hours") == "nxt" else (9 * 60 - 15, 15 * 60 + 31)
+          go = on and t.weekday() < 5 and a <= m < b                   # 장 시작 15분 전부터 (작업이 뜨는 동안)
+          print(f"{'켜짐' if on else '꺼짐 또는 종목 없음'} · 종목 {len(c.get('codes') or [])}개 · {'장 시간' if go or not on else '장 시간 아님'}", file=sys.stderr)
+          print(f"on={'1' if go else '0'}")
+          PY
+      - uses: actions/checkout@v5
+        if: steps.cfg.outputs.on == '1'
+        with:
+          repository: ellabot7/kiwoom-auto-trader
+          ref: master
+          token: ${{ secrets.KIWOOM_TOKEN }}
+      - uses: actions/setup-python@v6
+        if: steps.cfg.outputs.on == '1'
+        with:
+          python-version: "3.12"
+      - if: steps.cfg.outputs.on == '1'
+        run: pip install -q pandas numpy requests keyring platformdirs websockets
+      - name: 지켜보며 보내기
+        id: run
+        if: steps.cfg.outputs.on == '1'
+        env:
+          TOKEN: ${{ secrets.KIWOOM_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # 키움 모의투자 열쇠 (조회만 · 주문 없음). 앱의 실전 열쇠는 쓰지 않음
+          KIWOOM_MODE: demo
+          APP_KEY_MOCK: ${{ secrets.APP_KEY_MOCK }}
+          APP_SECRET_MOCK: ${{ secrets.APP_SECRET_MOCK }}
+          MINUTES: ${{ inputs.minutes || '330' }}
+          DRY: ${{ inputs.dry && '--dry' || '' }}
+        run: python -u -m surge_screener.bsalert --watch "$MINUTES" $DRY
+      - name: 다음 작업 부르기
+        if: always() && steps.run.outputs.next == '1' && inputs.dry != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bsalert.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
