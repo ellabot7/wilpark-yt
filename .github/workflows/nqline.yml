@@ -71,6 +71,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MINUTES: ${{ inputs.minutes || '330' }}
           DRY: ${{ inputs.dry && '--dry' || '' }}
+          # 🔔 분봉 B/S 알림 작업(bsalert.yml)이 장 시간에 안 돌고 있으면 10분마다 깨움 (2026-12-15 GitHub 예약이 한 번도 안 깨웠음)
+          GH_TOKEN: ${{ github.token }}
         run: python -u -m surge_screener.nqline --watch "$MINUTES" $DRY
       - name: 다음 작업 부르기
         if: always() && steps.run.outputs.next == '1' && inputs.dry != true
