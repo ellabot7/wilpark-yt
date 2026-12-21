@@ -26,6 +26,8 @@ for e in ET.fromstring(r.content).findall("a:entry", ns):
     vid = e.findtext("yt:videoId", "", ns); title = e.findtext("a:title", "", ns)
     link = e.find("a:link", ns).get("href", ""); pub = e.findtext("a:published", "", ns)
     vids.append(dict(id=vid, title=title, date=pub[:10], published=pub, shorts="/shorts/" in link))
+if seed not in [v["id"] for v in vids]:                 # 라이브 다시보기는 RSS 에 안 나올 수 있음
+    vids.append(dict(id=seed, title=os.environ.get("SEED_TITLE", "라이브"), date=dt.datetime.utcnow().strftime("%Y-%m-%d"), published=dt.datetime.utcnow().isoformat(), shorts=False))
 json.dump(dict(channel=o.get("author_name"), url=o.get("author_url"), id=ch, videos=vids), open(f"{out}/s/channel.json", "w"), ensure_ascii=False, indent=1)
 todo = [v for v in vids if v["date"] >= since and not os.path.exists(f"{done_dir}/s/{v['id']}/stocks.json")]
 todo.sort(key=lambda v: (v["shorts"], v["published"]), reverse=False)
