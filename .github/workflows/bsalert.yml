@@ -22,6 +22,10 @@ on:
       minutes:
         description: "몇 분 동안 지켜볼지 (최대 330)"
         default: "330"
+      probe:
+        description: "점검: 장 시간 아니어도 오늘 1분봉 마지막 시각·15:30 뒤 표시만 찍기 (보내지 않음)"
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: write              # 끝날 때 다음 작업 부르기
@@ -37,6 +41,7 @@ jobs:
         id: cfg
         env:
           TOKEN: ${{ secrets.KIWOOM_TOKEN }}
+          PROBE: ${{ inputs.probe }}
         run: |
           if [ -z "$TOKEN" ]; then echo "비밀값 KIWOOM_TOKEN 이 없음"; exit 1; fi
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -51,8 +56,11 @@ jobs:
           on = bool(c.get("on", True)) and bool(c.get("codes"))
           t = datetime.now(timezone(timedelta(hours=9)))
           m = t.hour * 60 + t.minute
-          a, b = (8 * 60 - 15, 20 * 60) if c.get("hours") == "nxt" else (9 * 60 - 15, 15 * 60 + 31)
+          # 시간 기본 = 넥스트레이드까지 08:00~20:00 (회장님 2026-12-21 메쥬 18:24 누락) · 예전(v<3) 설정은 nxt 로 봄 (bsalert.norm_cfg 와 같음)
+          nxt = c.get("hours") != "krx" or int(c.get("v") or 0) < 3
+          a, b = (8 * 60 - 15, 20 * 60) if nxt else (9 * 60 - 15, 15 * 60 + 31)
           go = on and t.weekday() < 5 and a <= m < b                   # 장 시작 15분 전부터 (작업이 뜨는 동안)
+          go = go or (on and os.environ.get("PROBE") == "true")      # 점검은 아무 때나
           print(f"{'켜짐' if on else '꺼짐 또는 종목 없음'} · 종목 {len(c.get('codes') or [])}개 · {'장 시간' if go or not on else '장 시간 아님'}", file=sys.stderr)
           print(f"on={'1' if go else '0'}")
           PY
@@ -80,10 +88,10 @@ jobs:
           APP_KEY_MOCK: ${{ secrets.APP_KEY_MOCK }}
           APP_SECRET_MOCK: ${{ secrets.APP_SECRET_MOCK }}
           MINUTES: ${{ inputs.minutes || '330' }}
-          DRY: ${{ inputs.dry && '--dry' || '' }}
+          DRY: ${{ (inputs.probe && '--probe') || (inputs.dry && '--dry') || '' }}
         run: python -u -m surge_screener.bsalert --watch "$MINUTES" $DRY
       - name: 다음 작업 부르기
-        if: always() && steps.run.outputs.next == '1' && inputs.dry != true
+        if: always() && steps.run.outputs.next == '1' && inputs.dry != true && inputs.probe != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run bsalert.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
