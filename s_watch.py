@@ -40,7 +40,7 @@ for v in todo:
     body = {"contents": [{"parts": [{"file_data": {"file_uri": f"https://www.youtube.com/watch?v={v['id']}"}}, {"text": PROMPT}]}],
             "generationConfig": {"temperature": 0.2, "maxOutputTokens": 65000, "responseMimeType": "application/json"}}
     res = None
-    for model in [m for _ in range(4) for m in ("gemini-3.8-flash", "gemini-flash-latest")]:
+    for model in [m for _ in range(3) for m in ("gemini-3.8-flash", "gemini-flash-latest")] + ["gemini-flash-lite-latest"] * 3:
         try:
             rr = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={KEY}", json=body, timeout=1200)
         except requests.RequestException as ex:
@@ -55,7 +55,9 @@ for v in todo:
         else:
             print(rr.text[:300])
             if rr.status_code == 429 and "per day" in rr.text.lower():
-                print("하루 한도 — 다음 실행 때 이어서"); sys.exit(0)
+                if "lite" in model:
+                    print("하루 한도 — 다음 실행 때 이어서"); sys.exit(0)
+                continue                                  # 큰 모델 한도면 가벼운 모델로
         time.sleep(60)
     if not res:
         continue
