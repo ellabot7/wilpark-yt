@@ -1,0 +1,14 @@
+{
+ "stocks": [
+  {
+   "t": "00:00",
+   "name": "쿠콘",
+   "code": null,
+   "sector": null,
+   "said": "어제 이 종목 말씀드렸죠. 쿠콘.",
+   "label": "급등복기",
+   "chart": "장대양봉 및 거래량 급증 후 상단 고가 형성"
+  }
+ ],
+ "watch_groups": []
+}
