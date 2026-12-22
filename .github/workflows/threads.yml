@@ -124,8 +124,18 @@ jobs:
           while kill -0 $PID 2>/dev/null; do sleep 60; done
           if wait $PID; then
             grep -E "^@|텔레그램|실행:|분 동안|같은 내용|다음 작업|스레드 그림" "$RUNNER_TEMP/out.txt" | cut -c1-120 || true
+            grep -qE "^@" "$RUNNER_TEMP/out.txt" && touch "$RUNNER_TEMP/ran" || true
           else
             tail -40 "$RUNNER_TEMP/out.txt"; exit 1
+          fi
+      - name: 🅢 S관종 부르기 (스레드 글·그림을 받은 회차 뒤 · strader.yml 예약이 안 돌아서 2026-12-22)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f "$RUNNER_TEMP/ran" ]; then
+            curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/strader.yml/dispatches" -d '{"ref":"main"}' && echo "S관종 부름"
           fi
       - name: 다음 작업 부르기 (오늘 남은 회차가 있으면)
         if: steps.req.outputs.mode == 'watch'
