@@ -39,6 +39,7 @@ jobs:
           APP_KEY_MOCK: ${{ secrets.APP_KEY_MOCK }}
           APP_SECRET_MOCK: ${{ secrets.APP_SECRET_MOCK }}
         run: |
+          [ -f digest/strader.py ] || { echo "앱에 아직 안 넣음 — 건너뜀"; exit 0; }
           export GITHUB_REPOSITORY="$REPO" GITHUB_TOKEN="$TOKEN"
           # 공개 창고라 종목 이름은 찍지 않고 결과 줄만
           if python -u -m digest.strader > "$RUNNER_TEMP/out.txt" 2>&1; then
