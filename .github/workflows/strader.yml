@@ -43,7 +43,7 @@ jobs:
           export GITHUB_REPOSITORY="$REPO" GITHUB_TOKEN="$TOKEN"
           # 공개 창고라 종목 이름은 찍지 않고 결과 줄만
           if python -u -m digest.strader > "$RUNNER_TEMP/out.txt" 2>&1; then
-            grep -E "^(카드|방송|채점|끝|카드 읽기|방송 못|유튜브|card|s-yt)" "$RUNNER_TEMP/out.txt" | cut -c1-160 || true
+            LC_ALL=C.UTF-8 grep -E "^(카드|방송|채점|끝|카드 읽기|방송 못|유튜브|card|s-yt)" "$RUNNER_TEMP/out.txt" | cut -c1-160 || true
           else
-            grep -vE "[가-힣]{2,}" "$RUNNER_TEMP/out.txt" | tail -30; exit 1
+            LC_ALL=C.UTF-8 grep -vE "[가-힣]{2,}" "$RUNNER_TEMP/out.txt" | tail -30; exit 1
           fi
